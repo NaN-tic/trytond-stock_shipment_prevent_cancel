@@ -2,7 +2,8 @@
 # copyright notices and license terms.
 from trytond.pool import Pool
 
-from . import purchase, shipment
+from . import account_stock, purchase, shipment
+
 
 def register():
     Pool.register(
@@ -13,3 +14,9 @@ def register():
         purchase.ShipmentIn,
         module='stock_shipment_prevent_cancel', type_='model',
         depends=['purchase'])
+    Pool.register(
+        account_stock.AccountMove,
+        account_stock.Product,
+        account_stock.ShipmentIn,
+        module='stock_shipment_prevent_cancel', type_='model',
+        depends=['account_stock_continental'])
