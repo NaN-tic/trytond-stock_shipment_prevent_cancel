@@ -29,27 +29,35 @@ class ShipmentIn(metaclass=PoolMeta):
         Move = pool.get('stock.move')
         Product = pool.get('product.product')
         received = [s for s in shipments if s.state == 'received']
-        moves = [m for s in received for m in s.incoming_moves
-            if m.state == 'done']
-        costs = defaultdict(list)
-        for move in moves:
-            costs[move._cost_price_key()].append(
-                (move.product.id, move.effective_date))
 
         # Check the original dates before resetting any reception data.
         Move.check_period_closed([m for s in received for m in s.moves])
-        # Reset only this shipment's incoming moves. Move.draft does not
-        # support done moves, and dates cannot be changed while still done.
-        Move.write(moves, {'state': 'draft'})
-        Move.write(moves, {'effective_date': None})
-        super().draft(shipments)
-        cls.write(received, {'received_by': None, 'effective_date': None})
+        for shipment in received:
+            moves = [m for m in shipment.incoming_moves
+                if m.state == 'done']
+            costs = defaultdict(list)
+            for move in moves:
+                costs[move._cost_price_key()].append(
+                    (move.product.id, move.effective_date))
 
-        for key, values in costs.items():
-            with Transaction().set_context(dict(key)):
-                products = Product.browse(list({p for p, _ in values}))
-                Product.recompute_cost_price(
-                    products, start=min(d for _, d in values))
+            # Reset only this shipment's incoming moves. Move.draft does not
+            # support done moves, and dates cannot be changed while still
+            # done.
+            Move.write(moves, {'state': 'draft'})
+            Move.write(moves, {'effective_date': None})
+            super().draft([shipment])
+            cls.write(
+                [shipment], {'received_by': None, 'effective_date': None})
+
+            for key, values in costs.items():
+                context = dict(key)
+                context['stock_shipment_in'] = shipment.id
+                with Transaction().set_context(context):
+                    products = Product.browse(list({p for p, _ in values}))
+                    Product.recompute_cost_price(
+                        products, start=min(d for _, d in values))
+
+        super().draft([s for s in shipments if s not in received])
 
 
 class ShipmentOut(metaclass=PoolMeta):
